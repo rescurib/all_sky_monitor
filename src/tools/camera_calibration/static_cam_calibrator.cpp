@@ -24,7 +24,13 @@
 #include <opencv2/opencv.hpp>
 #include <opencv2/objdetect.hpp>
 #include <opencv2/calib3d.hpp>
+#include <opencv2/aruco.hpp>
+#if !(CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 7))
+#include <opencv2/aruco/charuco.hpp>
+#else
 #include <opencv2/aruco/aruco_calib.hpp>
+#endif
+
 #include <opencv2/core/utils/logger.hpp>
 
 #include "argparse.hpp"
@@ -33,8 +39,14 @@
 using json = nlohmann::json;
 namespace fs = std::filesystem;
 
+#if CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 7)
+using DictionaryType = cv::aruco::Dictionary;
+#else
+using DictionaryType = cv::Ptr<cv::aruco::Dictionary>;
+#endif
+
 // Función para obtener diccionario ArUco predefinido por nombre
-cv::aruco::Dictionary GetPredefinedDictionaryByName(const std::string& name) {
+DictionaryType GetPredefinedDictionaryByName(const std::string& name) {
   if (name == "DICT_4X4_50") return cv::aruco::getPredefinedDictionary(cv::aruco::DICT_4X4_50);
   if (name == "DICT_4X4_100") return cv::aruco::getPredefinedDictionary(cv::aruco::DICT_4X4_100);
   if (name == "DICT_4X4_250") return cv::aruco::getPredefinedDictionary(cv::aruco::DICT_4X4_250);
@@ -91,8 +103,8 @@ int main(int argc, char* argv[]) {
   program.add_description("Calibrador de cámara CLI utilizando imágenes estáticas de un directorio y tableros ChArUco.");
 
   program.add_argument("-p", "--dir", "--input-dir")
-         .help("Directorio que contiene las imágenes de calibración (default: CalibData)")
-         .default_value(std::string("CalibData"));
+         .help("Directorio que contiene las imágenes de calibración (default: calib_images)")
+         .default_value(std::string("calib_images"));
 
   program.add_argument("-c", "--cols")
          .help("Número de columnas del tablero ChArUco (cuadrados negros/blancos en X) (default: 8)")
@@ -119,8 +131,8 @@ int main(int argc, char* argv[]) {
          .default_value(std::string("DICT_5X5_100"));
 
   program.add_argument("-o", "--output")
-         .help("Nombre base para los archivos de salida del modelo (default: camera_model_mobile)")
-         .default_value(std::string("camera_model_mobile"));
+         .help("Nombre base para los archivos de salida del modelo (default: camera_model)")
+         .default_value(std::string("camera_model"));
 
   program.add_argument("--show")
          .help("Mostrar vista previa de las imágenes procesadas en una ventana de OpenCV")
@@ -185,7 +197,8 @@ int main(int argc, char* argv[]) {
   std::cout << "  - Salida base: " << output_base << std::endl;
 
   // Configurar tablero ChArUco y detector
-  cv::aruco::Dictionary dictionary = GetPredefinedDictionaryByName(dict_name);
+  auto dictionary = GetPredefinedDictionaryByName(dict_name);
+#if CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 7)
   cv::Ptr<cv::aruco::CharucoBoard> board = cv::makePtr<cv::aruco::CharucoBoard>(
       cv::Size(cols, rows), static_cast<float>(square_size), static_cast<float>(marker_size), dictionary);
 
@@ -197,6 +210,15 @@ int main(int argc, char* argv[]) {
   detectorParams.adaptiveThreshWinSizeStep = 10;
 
   cv::aruco::CharucoDetector detector(*board, charucoParams, detectorParams);
+#else
+  cv::Ptr<cv::aruco::CharucoBoard> board = cv::aruco::CharucoBoard::create(
+      cols, rows, static_cast<float>(square_size), static_cast<float>(marker_size), dictionary);
+
+  cv::Ptr<cv::aruco::DetectorParameters> detectorParams = cv::aruco::DetectorParameters::create();
+  detectorParams->adaptiveThreshWinSizeMin = 3;
+  detectorParams->adaptiveThreshWinSizeMax = 83;
+  detectorParams->adaptiveThreshWinSizeStep = 10;
+#endif
 
   // Vectores para almacenar detecciones de calibración
   std::vector<std::vector<cv::Point2f>> all_charuco_corners;
@@ -234,7 +256,14 @@ int main(int argc, char* argv[]) {
     std::vector<int> marker_ids;
 
     // Detectar marcadores ArUco y esquinas ChArUco
+#if CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 7)
     detector.detectBoard(frame, charuco_corners, charuco_ids, marker_corners, marker_ids);
+#else
+    cv::aruco::detectMarkers(frame, dictionary, marker_corners, marker_ids, detectorParams);
+    if (!marker_ids.empty()) {
+      cv::aruco::interpolateCornersCharuco(marker_corners, marker_ids, frame, board, charuco_corners, charuco_ids);
+    }
+#endif
 
     total_raw_markers_found += marker_ids.size();
 
