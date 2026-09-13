@@ -17,8 +17,8 @@ int main() {
   // Create board that matches the one used for calibration
   const int    squaresX      = 6;
   const int    squaresY      = 8;
-  const float  squareLength  = 0.03f;
-  const float  markerLength  = 0.015f;
+  const float  squareLength  = 0.02f;
+  const float  markerLength  = 0.014f;
   const auto   dictionary  = cv::aruco::getPredefinedDictionary(cv::aruco::DICT_5X5_100);
   const auto   board       = cv::aruco::CharucoBoard(cv::Size(squaresX, squaresY), squareLength, markerLength, dictionary);
 

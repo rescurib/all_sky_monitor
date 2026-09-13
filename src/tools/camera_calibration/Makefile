@@ -1,11 +1,5 @@
-# Nombre del proyecto
-PROJECT_NAME = cam_calibrator
-
-# Archivos fuente
-SRC = $(PROJECT_NAME).cpp
-
-# Ejecutable de salida
-TARGET = $(PROJECT_NAME)
+# Proyectos
+TARGETS = cam_calibrator static_cam_calibrator charuco_detection calib_from_files capture_calib_images
 
 # Detectar OpenCV usando pkg-config
 OPENCV_CFLAGS = $(shell pkg-config --cflags opencv4 2>/dev/null)
@@ -16,10 +10,23 @@ CXX = g++
 CXXFLAGS = -std=c++17 $(OPENCV_CFLAGS) -I../../common/inc
 LDFLAGS = $(OPENCV_LIBS)
 
-all: $(TARGET)
+all: $(TARGETS)
 
-$(TARGET): $(SRC)
+cam_calibrator: cam_calibrator.cpp
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+
+static_cam_calibrator: static_cam_calibrator.cpp
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+
+charuco_detection: charuco_detection.cpp
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+
+calib_from_files: calib_from_files.cpp
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+
+capture_calib_images: capture_calib_images.cpp
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
 
 clean:
-	rm -f $(TARGET) $(TARGET).exe
+	rm -f $(TARGETS) cam_calibrator.exe static_cam_calibrator.exe charuco_detection.exe calib_from_files.exe
+
