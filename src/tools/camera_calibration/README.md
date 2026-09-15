@@ -1,85 +1,76 @@
-# Calibrador de Cámara ChArUco (cam_calibrator)
+# Calibración de cámara ChArUco
 
-Esta herramienta de línea de comandos en C++ permite realizar la calibración intrínseca de una cámara utilizando un tablero ChArUco. La aplicación captura de forma automatizada un número específico de fotogramas del patrón ChArUco, calcula los parámetros intrínsecos de la cámara y los coeficientes de distorsión, y finalmente guarda el modelo en formatos JSON y Markdown.
+El flujo de calibración consta de dos pasos:
 
-## Características
+1. Capturar las imágenes con `capture_calib_images`.
+2. Procesar esas imágenes y generar el modelo con `static_cam_calibrator`.
 
-- Captura de fotogramas automatizada basada en intervalos de tiempo configurables.
-- Activación automática: el ciclo de captura comienza inmediatamente tras la primera detección exitosa del patrón ChArUco.
-- Retroalimentación en tiempo real: superposiciones en la ventana del flujo de video indicando el progreso de la calibración, el tiempo restante para el siguiente disparo automático, y dibujo de los puntos y bordes detectados.
-- Generación de reportes limpios y listos para producción tanto en formato estructurado JSON como en reporte visual Markdown.
+La calibración estima los parámetros intrínsecos de la cámara y sus coeficientes de distorsión a partir de varias vistas de un tablero ChArUco.
 
-## Requisitos / Requirements
+## Requisitos
 
-- **Compilador C++17** (MSYS2/MinGW en Windows o GCC/Clang en Linux).
-- **OpenCV 4.x** (incluyendo el módulo ArUco/ChArUco).
-- **Make**
+- Compilador C++17 (MSYS2/MinGW en Windows o GCC/Clang en Linux).
+- OpenCV 4.x.
+- Make.
 
-## Compilación / Build Instructions
+## Compilación
 
-Asegúrate de estar en el directorio `src/tools/camera_calibration` y ejecuta en tu terminal:
+Desde este directorio, ejecuta:
 
 ```bash
 make
 ```
 
-Esto generará el ejecutable `cam_calibrator` (o `cam_calibrator.exe` en Windows).
+Se generarán los ejecutables `capture_calib_images` y `static_cam_calibrator` (`.exe` en Windows).
 
-## Uso / Usage
+## Paso 1: Capturar imágenes
 
-Ejecuta el binario directamente desde la consola con la opción `--help` para conocer todas las opciones:
-
-```bash
-./cam_calibrator --help
-```
-
-### Argumentos de Línea de Comandos
-
-- `-d`, `--device`: ID del dispositivo de cámara web a utilizar (por defecto: `0`).
-- `-n`, `--num-images`: Número de imágenes con tablero detectado requeridas para la calibración (por defecto: `15`).
-- `-i`, `--interval`: Intervalo automático de disparo en segundos entre capturas (por defecto: `2.0`).
-- `-c`, `--cols`: Número de columnas del tablero ChArUco (número de cuadrados en el eje X, por defecto: `8`).
-- `-r`, `--rows`: Número de filas del tablero ChArUco (número de cuadrados en el eje Y, por defecto: `11`).
-- `-s`, `--square-size`: Tamaño del lado de un cuadrado en metros (por defecto: `0.030`, es decir, 30mm).
-- `-m`, `--marker-size`: Tamaño del lado del marcador ArUco interno en metros (por defecto: `0.015`, es decir, 15mm).
-- `-o`, `--output`: Nombre base para los archivos de salida del modelo (por defecto: `camera_model`). Genera `camera_model.json` y `camera_model.md`.
-- `-w`, `--width`: Ancho de resolución de la cámara.
-- `-h`, `--height`: Alto de resolución de la cámara.
-
-### Ejemplo de Ejecución
-
-Calibrar la cámara `0` capturando `15` imágenes a un intervalo de `2.5` segundos, usando un tablero de `8x11` y guardando el resultado como `modelo_camara.json` y `modelo_camara.md`:
+Ejecuta el capturador indicando opcionalmente el identificador de la cámara:
 
 ```bash
-./cam_calibrator -d 0 -n 15 -i 2.5 -c 8 -r 11 -s 0.030 -m 0.015 -o modelo_camara
+./capture_calib_images 2
 ```
 
-### Uso con el patrón generado por `generate_pattern.py`
+El programa abre una ventana de vídeo y guarda las imágenes en `calib_images`. Para cada captura:
 
-Si generaste el tablero con este comando:
+- Coloca el tablero ChArUco completamente visible y con distintas posiciones e inclinaciones.
+- Pulsa ENTER para guardar una imagen.
+- Pulsa `q` o ESC para terminar.
+
+El capturador usa una resolución de `640x360` y configura el enfoque de forma manual. Es importante dejar fija la distancia focal o enfoque durante toda la sesión, esto ya esta establecido en el código.
+
+También se debe mantener fija la exposición. Desactiva la exposición automática y conserva la misma iluminación y configuración durante todas las capturas. Si el enfoque o la exposición cambian entre imágenes, las medidas del patrón pueden resultar inconsistentes y empeorar la calibración.
+
+Procura obtener suficientes imágenes válidas, cubriendo el centro y los bordes del encuadre y variando la orientación del tablero. Evita imágenes movidas, sobreexpuestas o con reflejos.
+
+## Paso 2: Calibrar con las imágenes capturadas
+
+El calibrador procesa las imágenes de `calib_images` y genera un modelo JSON y un informe Markdown:
 
 ```bash
-python generate_pattern.py -o "D:\Proyectos\Sky_Monitor\Calibration Patterns\pattern-tools\charuco_13x18.svg" -u mm -w 130 -h 180 --rows 8 --columns 6 -T charuco_board --square_size 20 -p 14 -f DICT_5X5_100.json.gz
+./static_cam_calibrator -p calib_images -c 6 -r 8 -s 0.020 -m 0.014 -f DICT_5X5_100 -o modelo_charuco_6x8
 ```
 
-entonces la configuración que debe usarse en `cam_calibrator` es:
+Los valores del ejemplo corresponden a un tablero de 6 columnas por 8 filas, cuadrados de `20 mm`, marcadores de `14 mm` y diccionario `DICT_5X5_100`. Ajusta estos parámetros para que coincidan exactamente con el tablero físico utilizado.
 
-- `-c 6` y `-r 8` porque el patrón tiene 6 columnas y 8 filas de cuadrados.
-- `-s 0.020` porque `20 mm = 0.020 m`.
-- `-m 0.014` porque `14 mm = 0.014 m`.
-- El diccionario usado por el generador es `DICT_5X5_100`, y este programa usa ese mismo diccionario por defecto.
-- Los parámetros `-w` y `-h` del generador corresponden al tamaño del papel/salida SVG, no a la resolución de la cámara; para la cámara usa `-w` y `-h` de la resolución si quieres cambiarla.
+### Opciones de `static_cam_calibrator`
 
-Ejemplo de ejecución compatible con ese tablero:
+- `-p`, `--dir`, `--input-dir`: Directorio de imágenes (por defecto: `calib_images`).
+- `-c`, `--cols`: Columnas del tablero (por defecto: `8`).
+- `-r`, `--rows`: Filas del tablero (por defecto: `11`).
+- `-s`, `--square-size`: Lado del cuadrado en metros (por defecto: `0.030`).
+- `-m`, `--marker-size`: Lado del marcador ArUco en metros (por defecto: `0.015`).
+- `-f`, `--dict`: Diccionario ArUco (por defecto: `DICT_5X5_100`).
+- `-o`, `--output`: Nombre base de salida (por defecto: `camera_model`). Genera `<output>.json` y `<output>.md`.
+- `--show`: Muestra una vista previa con las esquinas detectadas.
+- `--min-corners`: Mínimo de esquinas ChArUco para aceptar una imagen (por defecto: `4`).
+
+Para consultar las opciones disponibles:
 
 ```bash
-./cam_calibrator -d 0 -n 15 -i 2.0 -c 6 -r 8 -s 0.020 -m 0.014 -o modelo_charuco_6x8
+./static_cam_calibrator --help
 ```
 
-Si tu cámara usa otra resolución, puedes añadir también:
+El calibrador omite las imágenes con una resolución diferente a la primera imagen procesada y necesita al menos tres imágenes válidas. Si detecta pocas esquinas, revisa el diccionario, las dimensiones del tablero y los tamaños físicos del cuadrado y del marcador.
 
-```bash
-./cam_calibrator -d 0 -n 15 -i 2.0 -c 6 -r 8 -s 0.020 -m 0.014 -w 1280 -h 720 -o modelo_charuco_6x8
-```
 
-Al iniciar, la cámara mostrará el video en vivo. Una vez que sostengas el tablero de manera visible para la cámara, el calibrador comenzará a capturar automáticamente los fotogramas hasta completar el número configurado, aplicando un parpadeo visual en cada foto guardada.
